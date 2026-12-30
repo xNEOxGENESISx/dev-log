@@ -79,7 +79,8 @@ def entry(since):
             lines.append(f"  - ほか{len(titles) - MAX_TITLES}件")
     if hidden:
         lines.append(f"- 非公開のプロジェクト{hidden}つ: {hidden_commits}件")
-    return lines or ["- コードの更新はなし"]
+    # 非公開を読めないときに「更新なし」と言い切らない。
+    return lines or ["- コードの更新はなし" if READ else "- 公開リポジトリの更新はなし"]
 
 
 def main():
