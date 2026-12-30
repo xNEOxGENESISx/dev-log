@@ -1,0 +1,49 @@
+name: daily-log
+
+on:
+  schedule:
+    # 日本時間 20:37 と 22:37。1回目で書けていれば2回目は何もしない。
+    - cron: "37 11 * * *"
+    - cron: "37 13 * * *"
+  workflow_dispatch:
+    inputs:
+      note:
+        description: "今日のひとこと(空でもOK。公開されます)"
+        required: false
+
+permissions:
+  contents: write # このリポジトリだけに書ける。ほかのリポジトリには書けない。
+
+concurrency:
+  group: daily-log
+
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TZ: Asia/Tokyo # コミットの日付を日本の日付にそろえる
+    steps:
+      - uses: actions/checkout@v6
+      - name: ログを書く
+        env:
+          PUBLIC_TOKEN: ${{ github.token }}
+          LOG_READ_TOKEN: ${{ secrets.LOG_READ_TOKEN }} # 読み取り専用。なくても動く。
+          NOTE: ${{ inputs.note }}
+        run: python3 scripts/daily_log.py
+      - name: 送る
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          OWNER_ID: ${{ github.repository_owner_id }}
+        run: |
+          git add log README.md
+          if git diff --cached --quiet; then echo "今日の分は書けています"; exit 0; fi
+          git config user.name "$OWNER"
+          git config user.email "$OWNER_ID+$OWNER@users.noreply.github.com"
+          git commit -m "log: $(date +%F)"
+          git push
+          # コミットが本人のアカウントに紐づいたか確かめる。違えば失敗にして、GitHubからの通知で気づけるようにする。
+          who=$(gh api "repos/$GITHUB_REPOSITORY/commits/$(git rev-parse HEAD)" --jq '.author.login // "なし"')
+          echo "コミットの持ち主: $who"
+          test "$who" = "$OWNER"
